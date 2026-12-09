@@ -38,7 +38,48 @@
   const CONFIRM = /^(slide\.delete|slide\.reset|section\.(remove|removeAll)|edit\.(delete|cut)|text\.replace|animation\.clear|font\.replace)/i;
 
   // ------------------------------------------------------------------ мост к редактору
-  const VC = () => window.aipowerpoint;
+  // Свежий редактор сам даёт странице window.deckcraft (команды, как у настольного канала управления) и режим
+  // «хозяина» (data-host="page" на холсте): файлы открываются и сохраняются событиями deckcraft:* на холсте.
+  // Здесь из них собирается прежний window.aipowerpoint, которым пользуется остальная панель.
+  const HOME_MARK = 'https://studio.invalid/home';
+  const nativeOpen = window.open.bind(window);
+  window.open = function (url, ...rest) {
+    const u = String(url || '');
+    if (u.startsWith(HOME_MARK)) { location.href = (window.STUDIO_CONFIG && window.STUDIO_CONFIG.homeUrl) || '../'; return null; }
+    if (/^(https?:)?\/\//i.test(u) && !u.startsWith(location.origin)) return null;
+    return nativeOpen(url, ...rest);
+  };
+  const CANVAS = () => document.getElementById('deckcraft_canvas');
+  function bridge() {
+    const g = window.deckcraft, c = CANVAS();
+    if (window.aipowerpoint || !g || typeof g.request !== 'function' || !c) return window.aipowerpoint;
+    c.addEventListener('deckcraft:save', (e) => {
+      const d = e.detail || {};
+      const bytes = d.bytes instanceof Uint8Array ? d.bytes.slice() : (d.bytes ? new Uint8Array(d.bytes) : null);
+      if (!bytes) return;
+      const name = String(d.name || 'file');
+      // Документ — в «Мои файлы»; экспорт (PDF, картинки и другое) — на компьютер.
+      if (d.export || !/\.(pptx|pptm|potx|ppsx|ppt|deckcraft|odp)$/i.test(name)) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([bytes]));
+        a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        return;
+      }
+      window.dispatchEvent(new CustomEvent('aipowerpoint:save', { detail: { name, saveAs: !!d.saveAs, bytes } }));
+    });
+    c.addEventListener('deckcraft:dirty', (e) => window.dispatchEvent(new CustomEvent('aipowerpoint:dirty', { detail: { dirty: !!(e.detail && e.detail.dirty) } })));
+    c.addEventListener('deckcraft:failed', (e) => { try { toast((e.detail && e.detail.error) || 'Не удалось открыть файл', true); } catch { /* панель ещё не готова */ } });
+    window.aipowerpoint = {
+      request: (method, params) => g.request(method, params ?? {}),
+      screenshot: () => (typeof g.screenshot === 'function' ? g.screenshot({}) : g.request('ui.screenshot', { inline: true })),
+      open: async (name, bytes) => { c.dispatchEvent(new CustomEvent('deckcraft:open', { detail: { name, bytes } })); },
+      takesSaves: true,
+    };
+    return window.aipowerpoint;
+  }
+  const VC = () => window.aipowerpoint || bridge();
   const PC = {
     ready: () => !!(VC() && typeof VC().request === 'function'),
     async call(method, params) {
@@ -1283,6 +1324,7 @@
     async function add(name, url) {
       const r = await fetch(url, { credentials: 'same-origin' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (typeof VC().addFont !== 'function') return; // свежий редактор берёт шрифты сам
       const res = await VC().addFont(name, new Uint8Array(await r.arrayBuffer()));
       if (res && res.faces) loaded += res.faces;
     }
@@ -1695,7 +1737,9 @@
   }
   async function setTheme(themeId) {
     applyPanelTheme(themeId);
-    if (PC.ready()) await PC.exec('ui.theme', { value: themeId }).catch(() => {});
+    store.set('theme', themeId);
+    // Фирменная: панель и рамка страницы в цветах Dewiar, сам редактор — тёмный.
+    if (PC.ready()) await PC.exec('ui.theme', { value: themeId === 'brand' ? 'dark' : themeId }).catch(() => {});
   }
   // Тема, которая сейчас в редакторе, как бы её ни выбрали (Файл › Учётная запись, вкладка Вид, список в панели).
   async function watchTheme() {
@@ -1704,7 +1748,7 @@
         try {
           const ui = await PC.call('ui.inspect');
           const id = ui && ui.ui && ui.ui.brightness;
-          if (typeof id === 'string') applyPanelTheme(id.toLowerCase());
+          if (typeof id === 'string') { const t = id.toLowerCase().includes('dark') ? 'dark' : 'light'; applyPanelTheme(t === 'dark' && store.get('theme', 'brand') === 'brand' ? 'brand' : t); }
           // Заголовок вкладки браузера — имя презентации (окно браузера редактор сам не переименует).
           const docs = (ui && Array.isArray(ui.documents)) ? ui.documents : [];
           const cur = docs.length ? docs[docs.length - 1] : null;
@@ -1797,6 +1841,7 @@
     root.classList.add('ready');
     if (store.get('open', CFG.openOnStart)) setOpen(true);
     commands().catch(() => {});
+    setTheme(store.get('theme', 'brand'));
     watchTheme();
     Gallery.start();
     fonts.then((n) => { if (n) console.info('AI Презентации: шрифтов загружено', n); });

@@ -1,188 +1,274 @@
-//! The Russian interface (AI Презентации).
+//! Interface languages (#15). Strings in the code stay English and are the lookup keys; the
+//! craft-i18n catalogs map them to display text when the UI is drawn. Command ids, labels the
+//! engine returns, presentation text, file names, the control channel, the CLI and MCP never see
+//! translated text, so scripts and agents are unaffected. A string without a translation shows in
+//! English, so coverage can grow one entry at a time, and a missing translation never fails a
+//! build, a test or a release.
 //!
-//! DeckCraft's interface text is English literals. AI Презентации shows it in Russian through one
-//! catalog, `crates/ui-egui/i18n/ru.tsv` (`English <TAB> Russian`, the craft-i18n row format without
-//! the context column), looked up by the English text where it is drawn: the ribbon's buttons and
-//! tabs, menus, dialogs, panes, the File view and the status bar. A string with no row shows in
-//! English. Switch with `ui.language {value: ru|en}`; English is the default, so tests and the
-//! desktop app read as upstream.
+//! The catalogs live in [storytold/craft-i18n](https://github.com/storytold/craft-i18n)
+//! (`locales/<locale>/common.tsv` and `deckcraft.tsv`), not in this repository. `build.rs` embeds
+//! them from `CRAFT_I18N_DIR` (CI and releases check out the SHA in `craft-i18n.rev`); without it
+//! the build is English only. Lookup, fallback (`de-at` → `de` → English, app rows over shared
+//! ones), plurals, language names and locale matching are the `craft-i18n` crate's (craft-libs).
 //!
-//! [`tr`] looks a string up; the `tl!` macro is the same for a literal. Two-line ribbon labels
-//! (`"New\nSlide"`) are looked up as written and then as one line.
+//! The `language` setting is `auto` by default: the UI follows the operating system's language
+//! (Windows display language, macOS preferred languages, `LANG`/`LC_*` elsewhere, the browser on
+//! the web) when there is a catalog for it, and English otherwise. Preferences › Interface language and the
+//! `app.language` command pick one by hand.
+//!
+//! # Adding or changing a translation
+//! In craft-i18n: add rows to `locales/<locale>/deckcraft.tsv` (its `docs/integration.md`); they
+//! show here once `craft-i18n.rev` moves to a commit that has them. A feature PR here adds the
+//! English only.
+//!
+//! # Adding a language
+//! 1. craft-i18n gets `locales/<code>/deckcraft.tsv` (its `common.tsv` already names the language).
+//! 2. Add its code to [`LANGUAGES`].
+//!
+//! The Preferences dropdown, `app.language` and the system-language match pick it up from there.
+//! Until then a catalog craft-i18n already has is embedded but not offered: the interface
+//! doesn't show that language, and moving `craft-i18n.rev` past it changes nothing here.
+//!
+//! # Looking strings up
+//! - [`tl!`](crate::tl) / [`t`]: a string in the current language. [`tr`]: in a given one.
+//! - [`tc`]: worded for a context, for an English word with two meanings.
+//! - [`location`]: a ribbon location such as `Home › Font`, segment by segment.
+//! - [`fmt`]: fill `{name}` placeholders after a lookup; translators may reorder them.
 
-use std::collections::HashMap;
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
+use std::sync::{Arc, LazyLock, OnceLock};
 
-static RUSSIAN: AtomicBool = AtomicBool::new(false);
+use craft_i18n::I18n;
 
-const RU_TSV: &str = include_str!("../i18n/ru.tsv");
+pub use craft_i18n::{fmt, fmt_plain};
 
-/// Show the interface in Russian (`true`) or English.
-pub fn set_russian(on: bool) {
-    RUSSIAN.store(on, Ordering::Relaxed);
-    // Empty placeholders prompt in the interface language too.
-    deckcraft_model::set_russian_prompts(on);
+include!(concat!(env!("OUT_DIR"), "/craft_i18n.rs"));
+
+/// The embedded catalogs, offering exactly the languages in [`LANGUAGES`]. Built on first use;
+/// a locale is parsed on its first lookup.
+static I18N: LazyLock<Arc<I18n>> = LazyLock::new(|| {
+    let (i18n, problems) = I18n::new(CRAFT_I18N, &LANGUAGES);
+    problems.iter().for_each(|p| log::warn!("interface catalogs: {p}"));
+    Arc::new(i18n)
+});
+
+/// The embedded catalogs for the app's `Host` (`HostBuilder::i18n`): craft-ui shows its own words and the app's
+/// `Word` labels through them, in the language [`host_lang`] gives the host.
+pub fn host_i18n() -> Arc<I18n> {
+    Arc::clone(&I18N)
 }
 
-/// The language text without its own proofing language is taken to be in: Russian with the
-/// Russian interface, else US English (DeckCraft's default).
-pub fn default_language() -> &'static str {
-    if russian() { "ru-RU" } else { "en-US" }
+/// `lang` as the host's catalogs know it (`Host::with_lang`); English for a test fixture's language.
+pub fn host_lang(lang: Lang) -> craft_i18n::Lang {
+    I18N.from_code(lang.code()).unwrap_or(craft_i18n::Lang::EN)
 }
 
-/// Whether the interface is in Russian.
-pub fn russian() -> bool {
-    RUSSIAN.load(Ordering::Relaxed)
+/// The `language` setting that follows the system.
+pub const AUTO: &str = "auto";
+
+/// The languages DeckCraft offers, as lowercase BCP 47 codes (also the `language` setting's value
+/// and the craft-i18n locale), when their catalogs are embedded. English first: it is the source
+/// language and the fallback. German (`de`) is neutral across Germany, Austria and Switzerland:
+/// `de-DE`, `de-AT`, `de_CH.UTF-8` … resolve to it.
+pub static LANGUAGES: [&str; 2] = ["en", "de"];
+
+/// A language the UI can be shown in: English, or an offered language whose catalogs are embedded.
+#[derive(Clone, Copy)]
+pub struct Lang {
+    lang: craft_i18n::Lang,
+    /// The catalogs it is looked up in: the embedded ones ([`I18N`]), or a test fixture's.
+    catalogs: Option<&'static I18n>,
 }
 
-/// `\n`, `\t` and `\\` inside a catalog column.
-fn unescape(s: &str) -> std::borrow::Cow<'static, str> {
-    if !s.contains('\\') {
-        return std::borrow::Cow::Owned(s.to_string());
+impl std::fmt::Debug for Lang {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Lang({})", self.code())
     }
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            match chars.next() {
-                Some('n') => out.push('\n'),
-                Some('t') => out.push('\t'),
-                Some('\\') => out.push('\\'),
-                Some(other) => {
-                    out.push('\\');
-                    out.push(other);
-                }
-                None => out.push('\\'),
-            }
-        } else {
-            out.push(c);
+}
+
+impl PartialEq for Lang {
+    fn eq(&self, other: &Self) -> bool {
+        self.code() == other.code()
+    }
+}
+
+impl Eq for Lang {}
+
+impl Lang {
+    pub const EN: Lang = Lang { lang: craft_i18n::Lang::EN, catalogs: None };
+
+    fn i18n(self) -> &'static I18n {
+        self.catalogs.unwrap_or_else(|| LazyLock::force(&I18N).as_ref())
+    }
+
+    pub fn code(self) -> &'static str {
+        self.i18n().code(self.lang)
+    }
+
+    /// The language's name in itself (its `@id language.name` row), shown in the Preferences list.
+    pub fn name(self) -> &'static str {
+        self.i18n().name(self.lang)
+    }
+
+    /// A language by its exact code (any case): one of [`LANGUAGES`] whose catalogs are embedded.
+    pub fn from_code(code: &str) -> Option<Lang> {
+        let code = LANGUAGES.iter().find(|l| l.eq_ignore_ascii_case(code.trim()))?;
+        #[cfg(test)]
+        if let Some(l) = FIXTURE.get().filter(|l| l.code() == *code) {
+            return Some(l);
         }
+        I18N.from_code(code).map(|lang| Lang { lang, catalogs: None })
     }
-    std::borrow::Cow::Owned(out)
+
+    /// Resolve the `language` setting: a language code, or [`AUTO`] (and anything unknown, e.g. a
+    /// code from a newer version) to follow the system.
+    pub fn from_pref(pref: &str) -> Lang {
+        Lang::from_code(pref).unwrap_or_else(system_lang)
+    }
+
+    /// Every language the interface can be shown in: [`LANGUAGES`] in order, those with embedded
+    /// catalogs (English only in a build without craft-i18n).
+    pub fn all() -> impl Iterator<Item = Lang> {
+        LANGUAGES.iter().filter_map(|l| Lang::from_code(l))
+    }
 }
 
-/// The catalog, read once. Rows with an escape are unescaped into leaked strings: the catalog
-/// lives for the whole run, and is read once.
-fn catalog() -> &'static HashMap<&'static str, &'static str> {
-    static CATALOG: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    CATALOG.get_or_init(|| parse(RU_TSV))
+/// The canonical `language` setting for user input: [`AUTO`] or an offered code (any case).
+/// `None` for anything else, so callers keep the current setting.
+pub fn normalize_pref(pref: &str) -> Option<&'static str> {
+    if pref.trim().eq_ignore_ascii_case(AUTO) {
+        return Some(AUTO);
+    }
+    Lang::from_code(pref).map(Lang::code)
 }
 
-fn parse(text: &'static str) -> HashMap<&'static str, &'static str> {
-    let mut map = HashMap::new();
-    for line in text.lines() {
-        let line = line.trim_end_matches('\r');
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let mut cols = line.split('\t');
-        let (Some(en), Some(ru)) = (cols.next(), cols.next()) else { continue };
-        if en.is_empty() || ru.trim().is_empty() {
-            continue;
-        }
-        let key: &'static str = if en.contains('\\') { Box::leak(unescape(en).into_owned().into_boxed_str()) } else { en };
-        let value: &'static str = if ru.contains('\\') { Box::leak(unescape(ru).into_owned().into_boxed_str()) } else { ru };
-        map.entry(key).or_insert(value);
-    }
-    map
+/// The offered language for a locale tag such as `de_DE.UTF-8` or `de-AT`; `None` when there is
+/// no catalog for it. `C`/`POSIX` mean English.
+pub fn lang_from_tag(tag: &str) -> Option<Lang> {
+    I18N.match_tag(tag).and_then(|lang| Lang::from_code(I18N.code(lang)))
 }
 
-/// The Russian for `s` when the interface is in Russian and the catalog has it, else `s`.
-pub fn tr(s: &str) -> &str {
-    if !russian() {
-        return s;
-    }
-    lookup(s).unwrap_or(s)
+/// The first of the system's preferred languages DeckCraft has, in the user's order: someone
+/// who prefers French, then German, gets German rather than English.
+pub fn first_supported<'a>(tags: impl IntoIterator<Item = &'a str>) -> Option<Lang> {
+    tags.into_iter().find_map(lang_from_tag)
 }
 
-/// The catalog's Russian for `s`, whatever the interface language: as written, without a
-/// trailing ellipsis (kept on the translation), and a two-line label as one line.
-pub fn lookup(s: &str) -> Option<&'static str> {
-    let cat = catalog();
-    if let Some(r) = cat.get(s) {
-        return Some(r);
+/// The system language (looked up once). English when it can't be determined or isn't offered.
+pub fn system_lang() -> Lang {
+    // Tests drive the UI by its English labels whatever the machine's language is.
+    if cfg!(test) {
+        return Lang::EN;
     }
-    if s.contains('\n') {
-        let one = s.replace('\n', " ");
-        if let Some(r) = cat.get(one.as_str()) {
-            return Some(r);
-        }
-    }
-    if let Some(bare) = s.strip_suffix('…')
-        && let Some(r) = cat.get(bare)
-    {
-        // Leaked once per distinct string: interface labels are a fixed, small set.
-        return Some(ellipsis(r));
-    }
-    None
+    static SYSTEM: OnceLock<Lang> = OnceLock::new();
+    *SYSTEM.get_or_init(detect_system_lang)
 }
 
-/// `r` with "…" appended, made once per string.
-fn ellipsis(r: &'static str) -> &'static str {
-    static MEMO: OnceLock<std::sync::Mutex<HashMap<&'static str, &'static str>>> = OnceLock::new();
-    let memo = MEMO.get_or_init(Default::default);
-    let mut m = memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(v) = m.get(r) {
-        return v;
+fn detect_system_lang() -> Lang {
+    // An explicit override, then the platform's preferred UI languages.
+    if let Some(l) = std::env::var("DECKCRAFT_LANGUAGE").ok().and_then(|v| lang_from_tag(&v)) {
+        return l;
     }
-    let v: &'static str = Box::leak(format!("{r}…").into_boxed_str());
-    m.insert(r, v);
-    v
+    let tags: Vec<String> = sys_locale::get_locales().take(16).collect();
+    first_supported(tags.iter().map(String::as_str)).unwrap_or(Lang::EN)
 }
 
-/// [`tr`] of a template, then `{name}` placeholders filled from `args`.
-pub fn fmt(template: &str, args: &[(&str, &str)]) -> String {
-    let mut out = tr(template).to_string();
-    for (k, v) in args {
-        out = out.replace(&format!("{{{k}}}"), v);
-    }
-    out
+thread_local! {
+    // Per thread: parallel test harnesses must not change each other's language.
+    static CURRENT: Cell<Lang> = const { Cell::new(Lang::EN) };
 }
 
-/// A literal translated where it is drawn: `tl!("Save")`.
-#[macro_export]
-macro_rules! tl {
-    ($s:expr) => {
-        $crate::i18n::tr($s)
-    };
+/// Set the language the UI is drawn in (the app does this every frame from its setting).
+pub fn set_current(lang: Lang) {
+    CURRENT.set(lang);
+}
+
+/// The language the UI is drawn in.
+pub fn current() -> Lang {
+    CURRENT.get()
+}
+
+/// Does `lang` have a translation for this string? (English never does: it is the source.)
+pub fn has(lang: Lang, s: &str) -> bool {
+    lang.i18n().get(lang.lang, "", s).is_some()
+}
+
+/// `s` in the current language ([`tr`] with [`current`]).
+pub fn t(s: &str) -> &str {
+    tr(current(), s)
+}
+
+/// `s` in `lang`; strings without a translation come back unchanged.
+pub fn tr(lang: Lang, s: &str) -> &str {
+    lang.i18n().t(lang.lang, s)
+}
+
+/// `s` in the current language as worded for `context`, falling back to the plain translation and
+/// then to English.
+pub fn tc<'a>(context: &str, s: &'a str) -> &'a str {
+    let lang = current();
+    lang.i18n().tc(lang.lang, context, s)
+}
+
+/// `one` or `other` (English forms with `{n}`) for `n` in the current language's plural form.
+pub fn tn(n: u64, one: &str, other: &str) -> String {
+    let lang = current();
+    lang.i18n().trn(lang.lang, n, one, other)
+}
+
+/// A ribbon caption whose line break was saved as a space (a Quick Access Toolbar label such as
+/// `New Slide`, from `New\nSlide`) in the current language, on one line.
+pub fn t_flat(s: &str) -> String {
+    let lang = current();
+    if has(lang, s) {
+        return t(s).replace('\n', " ");
+    }
+    // Try the break at each space: captions have one at most.
+    let found = s.match_indices(' ').map(|(i, _)| format!("{}\n{}", &s[..i], &s[i + 1..])).find(|k| has(lang, k));
+    found.map_or_else(|| s.to_string(), |k| t(&k).replace('\n', " "))
+}
+
+/// Whether `code` is shaped like a language code (`fr`, `pt-br`, `zh_Hans`), offered or not.
+/// A saved setting of that shape is kept when this build doesn't offer it, so switching between
+/// a release and a build without catalogs doesn't lose the choice.
+pub fn well_formed_code(code: &str) -> bool {
+    let mut parts = code.split(['-', '_']);
+    let primary = parts.next().unwrap_or("");
+    (2..=3).contains(&primary.len())
+        && primary.bytes().all(|b| b.is_ascii_alphabetic())
+        && parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// A ribbon location (`Home › Font`) in the current language, segment by segment.
+pub fn location(loc: &str) -> String {
+    loc.split(" › ").map(t).collect::<Vec<_>>().join(" › ")
+}
+
+/// A test language whose DeckCraft catalog is `source` (catalog format), so tests of lookup code
+/// don't depend on the embedded catalogs' wording.
+#[cfg(test)]
+pub(crate) fn fixture_lang(code: &'static str, source: &'static str) -> Lang {
+    let embedded: &'static craft_i18n::Embedded = Box::leak(Box::new([(code, "", source)]));
+    let (i18n, _) = I18n::new(embedded, &[code]);
+    let i18n: &'static I18n = Box::leak(Box::new(i18n));
+    let lang = i18n.from_code(code).unwrap_or(craft_i18n::Lang::EN);
+    Lang { lang, catalogs: Some(i18n) }
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-
-    #[test]
-    fn rows_parse_and_escapes_unescape() {
-        let m = super::parse("# c\nSave\tСохранить\nNew\\nSlide\tСоздать\\nслайд\n\nbad line\nEmpty\t \n");
-        assert_eq!(m.get("Save"), Some(&"Сохранить"));
-        assert_eq!(m.get("New\nSlide"), Some(&"Создать\nслайд"));
-        assert!(!m.contains_key("bad line") && !m.contains_key("Empty"));
-    }
-
-    #[test]
-    fn english_is_the_default_and_unknown_text_stays() {
-        assert_eq!(super::tr("Save"), "Save");
-        assert_eq!(super::lookup("no such interface string at all"), None);
-    }
-
-    #[test]
-    fn the_catalog_has_the_ribbon_tabs() {
-        for tab in ["Home", "Insert", "Design", "Transitions", "Animations", "Slide Show", "Review", "View", "File"] {
-            assert!(super::lookup(tab).is_some(), "{tab}");
-        }
-        // A trailing ellipsis is kept.
-        assert!(super::lookup("Save As…").is_some_and(|s| s.ends_with('…')));
-    }
-
-    #[test]
-    fn every_row_keeps_its_placeholders() {
-        for (en, ru) in super::catalog() {
-            for part in en.split('{').skip(1) {
-                if let Some(name) = part.split('}').next() {
-                    assert!(ru.contains(&format!("{{{name}}}")), "{en:?} → {ru:?} lost {{{name}}}");
-                }
-            }
-        }
-    }
+thread_local! {
+    // A fixture language standing in for the embedded catalogs of its code (see `use_fixture`).
+    static FIXTURE: Cell<Option<Lang>> = const { Cell::new(None) };
 }
+
+/// Make `code` (one of [`LANGUAGES`]) resolve to a fixture with `source` as its catalog on this
+/// thread, so app tests can switch the interface whether or not craft-i18n was embedded.
+#[cfg(test)]
+pub(crate) fn use_fixture(code: &'static str, source: &'static str) -> Lang {
+    let lang = fixture_lang(code, source);
+    FIXTURE.set(Some(lang));
+    lang
+}
+
+#[cfg(test)]
+mod tests;

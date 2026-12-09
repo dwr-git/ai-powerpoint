@@ -12,7 +12,7 @@ pub mod bidi;
 pub mod chart;
 pub mod defaults;
 pub mod edit;
-pub mod numfmt;
+pub use craft_drawingml::numfmt;
 pub mod resolve;
 pub mod style;
 pub mod table;
@@ -94,14 +94,6 @@ pub enum PhType {
     SlideImage,
 }
 
-/// Whether empty placeholders prompt in Russian ([`set_russian_prompts`]).
-static RUSSIAN_PROMPTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Prompt in empty placeholders in Russian (`true`) or English (AI Презентации's interface language).
-pub fn set_russian_prompts(on: bool) {
-    RUSSIAN_PROMPTS.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
 impl PhType {
     pub fn xml(self) -> &'static str {
         match self {
@@ -148,9 +140,6 @@ impl PhType {
     }
     /// The prompt shown in an empty placeholder in Normal view.
     pub fn prompt(self) -> &'static str {
-        if RUSSIAN_PROMPTS.load(std::sync::atomic::Ordering::Relaxed) {
-            return self.prompt_ru();
-        }
         match self {
             PhType::Title | PhType::CtrTitle => "Click to add title",
             PhType::SubTitle => "Click to add subtitle",
@@ -164,24 +153,6 @@ impl PhType {
             PhType::Footer => "Footer",
             PhType::SlideNum => "‹#›",
             PhType::Header => "Header",
-            PhType::SlideImage => "",
-        }
-    }
-    /// [`PhType::prompt`] in Russian (AI Презентации's interface language).
-    fn prompt_ru(self) -> &'static str {
-        match self {
-            PhType::Title | PhType::CtrTitle => "Щёлкните, чтобы добавить заголовок",
-            PhType::SubTitle => "Щёлкните, чтобы добавить подзаголовок",
-            PhType::Body | PhType::Obj => "Щёлкните, чтобы добавить текст",
-            PhType::Chart => "Щёлкните значок, чтобы добавить диаграмму",
-            PhType::Table => "Щёлкните значок, чтобы добавить таблицу",
-            PhType::Diagram => "Щёлкните значок, чтобы добавить рисунок SmartArt",
-            PhType::Media => "Щёлкните значок, чтобы добавить мультимедиа",
-            PhType::Picture | PhType::ClipArt => "Щёлкните значок, чтобы добавить рисунок",
-            PhType::Date => "Дата",
-            PhType::Footer => "Нижний колонтитул",
-            PhType::SlideNum => "‹#›",
-            PhType::Header => "Верхний колонтитул",
             PhType::SlideImage => "",
         }
     }
@@ -281,6 +252,16 @@ pub struct MediaClip {
     /// Probed picture size of a video in pixels (0 = unknown).
     pub width: u32,
     pub height: u32,
+}
+
+impl MediaClip {
+    /// Whether the clip's frame (an audio icon, or a video's poster) stays out of the
+    /// show picture. `playing` is true while the voice exists and has not ended.
+    /// Audio with "Hide During Show" set stays hidden even while it plays; video with
+    /// "Hide While Not Playing" set shows its frame while it plays.
+    pub fn hidden_during_show(&self, playing: bool) -> bool {
+        self.hide_while_not_playing && (!self.video || !playing)
+    }
 }
 
 /// One ink stroke (Draw tab): points in slide coordinates with pressure (`0..=1`,
@@ -655,6 +636,9 @@ pub struct Slide {
     pub animations: Vec<Animation>,
     /// Speaker notes.
     pub notes: TextBody,
+    /// Whether the slide has an associated notes slide even if its text is empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_notes_slide: bool,
     pub comments: Vec<Comment>,
     /// `clrMapOvr`: a colour map replacing the layout's or master's (`bg1`→`dk1`…); None follows
     /// the layout.
@@ -681,6 +665,7 @@ impl Default for Slide {
             transition: None,
             animations: vec![],
             notes: TextBody::default(),
+            has_notes_slide: false,
             comments: vec![],
             color_map: None,
             tags: vec![],
@@ -1141,11 +1126,13 @@ impl Presentation {
     pub fn validate(&self) -> Vec<String> {
         let mut out = vec![];
         let mut seen = std::collections::HashSet::new();
+        // Indexed once: a per-slide scan of every layout is slides × layouts work.
+        let layouts: std::collections::HashSet<_> = self.masters.iter().flat_map(|m| m.layouts.iter().map(|l| l.id)).collect();
         for s in &self.slides {
             if !seen.insert(s.id) {
                 out.push(format!("duplicate slide id {}", s.id));
             }
-            if self.layout(s.layout).is_none() {
+            if !layouts.contains(&s.layout) {
                 out.push(format!("slide {} uses missing layout {}", s.id, s.layout));
             }
             let mut ids = std::collections::HashSet::new();

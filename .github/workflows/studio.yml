@@ -77,8 +77,14 @@ jobs:
       - name: Проверить JavaScript панели
         run: for f in studio/web/*.js; do node --check "$f"; done
 
+      - name: Переводы интерфейса (storytold/craft-i18n, ревизия из studio/I18N_REV: в ней есть русский перевод)
+        run: |
+          git clone -q https://github.com/storytold/craft-i18n "$RUNNER_TEMP/craft-i18n"
+          git -C "$RUNNER_TEMP/craft-i18n" checkout -q "$(tr -d ' \n' < studio/I18N_REV)"
+
       - name: Собрать сайт
         run: |
+          export CRAFT_I18N_DIR="$RUNNER_TEMP/craft-i18n" CRAFT_I18N_REQUIRED=1
           export AI_POWERPOINT_FONTS_DIR="$RUNNER_TEMP/fonts"
           # Inter для интерфейса (если craft-fonts скачался); без него — встроенный шрифт egui.
           if [ -f "$GITHUB_WORKSPACE/craft-fonts/fonts/manifest.txt" ]; then export CRAFT_FONTS_DIR="$GITHUB_WORKSPACE/craft-fonts"; else export CRAFT_FONTS_DIR=""; fi
