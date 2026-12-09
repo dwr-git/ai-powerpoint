@@ -53,6 +53,9 @@ U = 'crates/ui-egui/src/'
 edit(U + 'i18n.rs', 'Lang::from_code(pref).unwrap_or_else(system_lang)', 'Lang::from_code(pref).or_else(|| Lang::from_code("ru")).unwrap_or_else(system_lang)',
      'русский по умолчанию')
 
+# Русского в списке языков исходного проекта ещё нет (перевод в craft-i18n уже есть) — добавляем.
+edit(U + 'i18n.rs', 'pub static LANGUAGES: [&str; 2] = ["en", "de"];', 'pub static LANGUAGES: [&str; 3] = ["en", "de", "ru"];', 'русский в списке языков')
+
 # 2. Наружу программа не ссылается.
 for const, old in [('DISCORD', 'https://discord.gg/artcraft'), ('WEBSITE', 'https://getartcraft.com/'), ('APPS', 'https://getartcraft.com/apps'),
                    ('APP_PAGE', 'https://getartcraft.com/apps/deckcraft'), ('GITHUB', 'https://github.com/storytold/deckcraft'),

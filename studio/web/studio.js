@@ -73,7 +73,7 @@
     c.addEventListener('deckcraft:failed', (e) => { try { toast((e.detail && e.detail.error) || 'Не удалось открыть файл', true); } catch { /* панель ещё не готова */ } });
     window.aipowerpoint = {
       request: (method, params) => g.request(method, params ?? {}),
-      screenshot: () => (typeof g.screenshot === 'function' ? g.screenshot({}) : g.request('ui.screenshot', { inline: true })),
+      screenshot: async () => { try { return await g.screenshot(); } catch { return g.request('ui.screenshot', {}); } },
       open: async (name, bytes) => { c.dispatchEvent(new CustomEvent('deckcraft:open', { detail: { name, bytes } })); },
       takesSaves: true,
     };
@@ -251,7 +251,7 @@
     if (!PC.ready()) return null;
     try {
       const r = await withTimeout(VC().screenshot(), 9000, 'снимок');
-      const b64 = r && (r.png || r.pngBase64 || r.data);
+      const b64 = r && (r.png || r.pngBase64 || r.data || r.base64);
       if (typeof b64 === 'string' && b64.length > 100) return await downscale('data:image/png;base64,' + b64);
     } catch { /* ниже */ }
     return null;
@@ -1239,7 +1239,10 @@
     async function save(saveAs) {
       if (!PC.ready()) return;
       saveAsNext = !!saveAs;
-      try { await PC.exec(saveAs ? 'file.saveAs' : 'file.save'); } catch (e) { saveAsNext = false; toast('Не удалось сохранить: ' + e.message, true); }
+      // Новая презентация сохраняется в PPTX (его открывают и другие программы), открытая — в своём формате.
+      let how = {};
+      if (!saveAs) { try { const d = await PC.call('document.inspect'); if (d && !d.path) how = { format: 'pptx' }; } catch { /* как есть */ } }
+      try { await PC.exec(saveAs ? 'file.saveAs' : 'file.save', how); } catch (e) { saveAsNext = false; toast('Не удалось сохранить: ' + e.message, true); }
     }
     async function rename(name) {
       const to0 = await askName('Переименовать', name);
@@ -1739,7 +1742,7 @@
     applyPanelTheme(themeId);
     store.set('theme', themeId);
     // Фирменная: панель и рамка страницы в цветах Dewiar, сам редактор — тёмный.
-    if (PC.ready()) await PC.exec('ui.theme', { value: themeId === 'brand' ? 'dark' : themeId }).catch(() => {});
+    if (PC.ready()) await PC.exec('view.dark', { on: themeId !== 'light' }).catch(() => {});
   }
   // Тема, которая сейчас в редакторе, как бы её ни выбрали (Файл › Учётная запись, вкладка Вид, список в панели).
   async function watchTheme() {
