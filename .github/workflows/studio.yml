@@ -77,7 +77,7 @@ jobs:
       - name: Проверить JavaScript панели
         run: for f in studio/web/*.js; do node --check "$f"; done
 
-      - name: Переводы интерфейса (storytold/craft-i18n, ревизия из studio/I18N_REV: в ней есть русский перевод)
+      - name: Переводы интерфейса (storytold/craft-i18n, ревизия из studio/I18N_REV — в ней есть русский перевод)
         run: |
           git clone -q https://github.com/storytold/craft-i18n "$RUNNER_TEMP/craft-i18n"
           git -C "$RUNNER_TEMP/craft-i18n" checkout -q "$(tr -d ' \n' < studio/I18N_REV)"
