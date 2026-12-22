@@ -54,7 +54,7 @@ edit(U + 'i18n.rs', 'Lang::from_code(pref).unwrap_or_else(system_lang)', 'Lang::
      'русский по умолчанию')
 
 # Русского в списке языков исходного проекта ещё нет (перевод в craft-i18n уже есть) — добавляем.
-edit(U + 'i18n.rs', 'pub static LANGUAGES: [&str; 2] = ["en", "de"];', 'pub static LANGUAGES: [&str; 3] = ["en", "de", "ru"];', 'русский в списке языков')
+edit(U + 'i18n.rs', 'pub static LANGUAGES: [&str; 4] = ["en", "de", "fr", "es"];', 'pub static LANGUAGES: [&str; 5] = ["en", "de", "fr", "es", "ru"];', 'русский в списке языков')
 
 # 2. Наружу программа не ссылается.
 for const, old in [('DISCORD', 'https://discord.gg/artcraft'), ('WEBSITE', 'https://getartcraft.com/'), ('APPS', 'https://getartcraft.com/apps'),
@@ -73,6 +73,13 @@ done.append('+ знак программы (наш studio/web/mark.svg)')
 edit(U + 'flavor.rs', 'if is_nightly() { "DeckCraft Nightly" } else { "DeckCraft" }', f'if is_nightly() {{ "DeckCraft Nightly" }} else {{ "{NAME}" }}', 'название: flavor.rs')
 edit(U + 'os_window.rs', 'LaunchIdentity::Stable => "DeckCraft",', f'LaunchIdentity::Stable => "{NAME}",', 'название: os_window.rs')
 edit(U + 'ribbon/title_bar.rs', '.unwrap_or_else(|| "DeckCraft".into())', f'.unwrap_or_else(|| "{NAME}".into())', 'название: title_bar.rs')
+
+# 4. Новая презентация — «Презентация1», шрифт — Arial (Inter у получателя нет, PowerPoint подменял бы его), язык текста — русский.
+edit('crates/engine/src/lib.rs', 'format!("Presentation{}", self.untitled)', 'format!("Презентация{}", self.untitled)', 'имя новой презентации')
+edit('crates/model/src/theme.rs', '            "Inter",\n            "Inter",\n', '            "Arial",\n            "Arial",\n', 'шрифт тем — Arial', 2)
+edit('crates/model/src/theme.rs', '        f("Inter", "Inter", "Inter"),\n', '        f("Arial", "Arial", "Arial"),\n        f("Calibri", "Calibri", "Calibri"),\n        f("Times New Roman", "Times New Roman", "Times New Roman"),\n        f("PT Sans", "PT Sans", "PT Sans"),\n        f("Inter", "Inter", "Inter"),\n', 'наборы шрифтов')
+edit('crates/engine/src/cmd/review.rs', 'found.unwrap_or_else(|| "en-US".into())', 'found.unwrap_or_else(|| "ru-RU".into())', 'язык проверки — русский')
+edit(U + 'dialogs/language.rs', 'props.lang.unwrap_or_else(|| "en-US".into())', 'props.lang.unwrap_or_else(|| "ru-RU".into())', 'язык текста — русский')
 
 # 6. Переводы: название программы и наши строки, которых нет в общем каталоге.
 i18n = os.environ.get('CRAFT_I18N_DIR', '')
