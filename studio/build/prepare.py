@@ -81,6 +81,41 @@ edit('crates/model/src/theme.rs', '        f("Inter", "Inter", "Inter"),\n', '  
 edit('crates/engine/src/cmd/review.rs', 'found.unwrap_or_else(|| "en-US".into())', 'found.unwrap_or_else(|| "ru-RU".into())', 'язык проверки — русский')
 edit(U + 'dialogs/language.rs', 'props.lang.unwrap_or_else(|| "en-US".into())', 'props.lang.unwrap_or_else(|| "ru-RU".into())', 'язык текста — русский')
 
+# Галереи и списки, где исходный проект показывает английские названия как есть: анимация, переходы, темы, звуки.
+B = 'crates/ui-egui/src/ribbon/'
+T = 'crate::i18n::t({}).to_string()'
+edit(B + 'animations.rs', 'label: a.1.into(), face', 'label: crate::i18n::t(a.1).to_string().into(), face', 'названия анимации в ленте')
+edit(B + 'animations.rs', 'Tile::new(a.1).thumb', 'Tile::new(crate::i18n::t(a.1).to_string()).thumb', 'названия анимации в галерее')
+edit(B + 'animations.rs', "MenuItem::new(a.1.replace('&', \"&&\"))", "MenuItem::new(crate::i18n::t(a.1).replace('&', \"&&\"))", 'названия анимации в меню')
+edit(B + 'animations.rs', 'MenuItem::new(animation_option_label(effect, option))', 'MenuItem::new(crate::i18n::t(&animation_option_label(effect, option)).to_string())', 'параметры анимации')
+edit(B + 'transitions.rs', 'label: x.1.into(), face', 'label: crate::i18n::t(x.1).to_string().into(), face', 'названия переходов в ленте')
+edit(B + 'transitions.rs', 'Tile::new(x.1).thumb', 'Tile::new(crate::i18n::t(x.1).to_string()).thumb', 'названия переходов в галерее')
+edit(B + 'transitions.rs', 'MenuItem::new(deckcraft_model::anim::transition_option_label(&kind, option))', 'MenuItem::new(crate::i18n::t(&deckcraft_model::anim::transition_option_label(&kind, option)).to_string())', 'параметры переходов')
+edit(B + 'transitions.rs', 'Entry::new(SoundChoice::Builtin(id), label)', 'Entry::new(SoundChoice::Builtin(id), crate::i18n::t(label).to_string())', 'звуки переходов')
+edit(B + 'transitions.rs', 'if stop { "[Stop Previous Sound]".into() } else { "[No Sound]".into() }', 'if stop { crate::i18n::t("[Stop Previous Sound]").to_string() } else { crate::i18n::t("[No Sound]").to_string() }', 'без звука')
+edit(B + 'design.rs', 'label: name.clone().into(), face', 'label: crate::i18n::t(name).to_string().into(), face', 'названия тем в ленте')
+edit(B + 'design.rs', 'Tile::new(names[i].clone()).thumb', 'Tile::new(crate::i18n::t(&names[i]).to_string()).thumb', 'названия тем в галерее')
+edit(B + 'design.rs', 'label: th.colors.name.clone().into(), face', 'label: crate::i18n::t(&th.colors.name).to_string().into(), face', 'названия вариантов')
+edit(B + 'design.rs', 'MenuItem::new(cs.name.clone())', 'MenuItem::new(crate::i18n::t(&cs.name).to_string())', 'названия цветов')
+edit(B + 'design.rs', 'MenuItem::new(fs.name.clone()).show', 'MenuItem::new(crate::i18n::t(&fs.name).to_string()).show', 'названия эффектов')
+# В списке шрифтов сверху — привычные имена: рисуются открытыми шрифтами той же ширины (Liberation, Carlito, Caladea).
+edit(B + 'fonts.rs', '''    [(&master.theme.fonts.major.latin, "Headings"), (&master.theme.fonts.minor.latin, "Body")]
+        .into_iter()
+        .map(|(family, role)| HostFontRow::face(family.clone(), format!("{family} ({role})"), None))
+        .collect()
+''', '''    let mut rows: Vec<HostFontRow> = [(&master.theme.fonts.major.latin, "заголовки"), (&master.theme.fonts.minor.latin, "основной текст")]
+        .into_iter()
+        .map(|(family, role)| HostFontRow::face(family.clone(), format!("{family} ({role})"), None))
+        .collect();
+    let used = [master.theme.fonts.major.latin.as_str(), master.theme.fonts.minor.latin.as_str()];
+    for family in ["Arial", "Times New Roman", "Calibri", "Courier New"] {
+        if !used.contains(&family) {
+            rows.push(HostFontRow::face(family.to_string(), family.to_string(), None));
+        }
+    }
+    rows
+''', 'привычные шрифты в списке')
+
 # 6. Переводы: название программы и наши строки, которых нет в общем каталоге.
 i18n = os.environ.get('CRAFT_I18N_DIR', '')
 cat = pathlib.Path(i18n) / 'locales/ru/deckcraft.tsv' if i18n else None

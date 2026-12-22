@@ -2446,3 +2446,55 @@ size (pt)	размер (пт)
 	Cursor chat	Чат у курсора
 	Stop following	Не следить
 	Reset Section	Сбросить раздел
+	Click to add title	Заголовок слайда
+	Click to add subtitle	Подзаголовок слайда
+	Click icon to add chart	Щёлкните значок, чтобы добавить диаграмму
+	Click icon to add table	Щёлкните значок, чтобы добавить таблицу
+	Click icon to add SmartArt graphic	Щёлкните значок, чтобы добавить схему
+	Click icon to add media	Щёлкните значок, чтобы добавить видео или звук
+	Click icon to add picture	Щёлкните значок, чтобы добавить рисунок
+	Edited	Изменено
+	DeckCraft	Стандартная
+	Harbor	Гавань
+	Ember	Угли
+	Meadow	Луг
+	Nocturne	Ноктюрн
+	Coral Reef	Коралловый риф
+	Slate	Сланец
+	Chime	Колокольчик
+	Click	Щелчок
+	Camera	Камера
+	Whoosh	Свист
+	Drum Roll	Барабанная дробь
+	Laser	Лазер
+	From Bottom-Left	Снизу слева
+	To Bottom	Вниз
+	To Bottom-Left	Вниз влево
+	To Left	Влево
+	To Top-Left	Вверх влево
+	To Top	Вверх
+	To Top-Right	Вверх вправо
+	To Right	Вправо
+	To Bottom-Right	Вниз вправо
+	Vertical In	По вертикали внутрь
+	Circle In	Круг внутрь
+	Circle Out	Круг наружу
+	Box In	Прямоугольник внутрь
+	Box Out	Прямоугольник наружу
+	Diamond In	Ромб внутрь
+	Diamond Out	Ромб наружу
+	Plus In	Плюс внутрь
+	Plus Out	Плюс наружу
+	1 Spoke	1 сектор
+	2 Spokes	2 сектора
+	3 Spokes	3 сектора
+	4 Spokes	4 сектора
+	8 Spokes	8 секторов
+	Across	Поперёк
+	Clockwise	По часовой стрелке
+	Counterclockwise	Против часовой стрелки
+	Smoothly	Плавно
+	Through Black	Через чёрный
+	Wedge	Клин
+	Zoom and Rotate	Увеличение с поворотом
+	From Center	От центра
