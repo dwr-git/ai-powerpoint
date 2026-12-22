@@ -98,6 +98,12 @@ edit(B + 'design.rs', 'Tile::new(names[i].clone()).thumb', 'Tile::new(crate::i18
 edit(B + 'design.rs', 'label: th.colors.name.clone().into(), face', 'label: crate::i18n::t(&th.colors.name).to_string().into(), face', 'названия вариантов')
 edit(B + 'design.rs', 'MenuItem::new(cs.name.clone())', 'MenuItem::new(crate::i18n::t(&cs.name).to_string())', 'названия цветов')
 edit(B + 'design.rs', 'MenuItem::new(fs.name.clone()).show', 'MenuItem::new(crate::i18n::t(&fs.name).to_string()).show', 'названия эффектов')
+edit('crates/ui-egui/src/ribbon/title_bar.rs', 'Title::unsaved(text).mark(UnsavedMark::Edited)', 'Title::new(format!("{text} — изменено"))', 'пометка «изменено»')
+edit('crates/ui-egui/src/ribbon/title_bar.rs', 'use craft::ui::shell::{Title, TitleBar, UnsavedMark};', 'use craft::ui::shell::{Title, TitleBar};', 'пометка «изменено»: импорт')
+# Ctrl+S новой презентации — в PPTX (его открывают и другие программы), а не в собственном формате редактора.
+edit('crates/ui-egui/src/app/files.rs', '        return (format!("{}.deckcraft", doc.title()), "deckcraft", None);', '        return (format!("{}.pptx", doc.title()), "pptx", None);', 'сохранение по умолчанию — PPTX')
+edit('crates/ui-egui/src/app/files.rs', '                        self.save_as_dialog("deckcraft");', '                        self.save_as_dialog("pptx");', '«Сохранить как» — PPTX')
+edit('crates/ui-egui/src/app/commands.rs', '"app.saveAsDialog" => self.save_as_dialog("deckcraft"),', '"app.saveAsDialog" => self.save_as_dialog("pptx"),', '«Сохранить как» из меню — PPTX')
 # В списке шрифтов сверху — привычные имена: рисуются открытыми шрифтами той же ширины (Liberation, Carlito, Caladea).
 edit(B + 'fonts.rs', '''    [(&master.theme.fonts.major.latin, "Headings"), (&master.theme.fonts.minor.latin, "Body")]
         .into_iter()
