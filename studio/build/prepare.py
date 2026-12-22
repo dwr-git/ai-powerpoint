@@ -101,6 +101,24 @@ edit(B + 'design.rs', 'MenuItem::new(fs.name.clone()).show', 'MenuItem::new(crat
 edit('crates/ui-egui/src/ribbon/title_bar.rs', 'Title::unsaved(text).mark(UnsavedMark::Edited)', 'Title::new(format!("{text} — изменено"))', 'пометка «изменено»')
 edit('crates/ui-egui/src/ribbon/title_bar.rs', 'use craft::ui::shell::{Title, TitleBar, UnsavedMark};', 'use craft::ui::shell::{Title, TitleBar};', 'пометка «изменено»: импорт')
 # Ctrl+S новой презентации — в PPTX (его открывают и другие программы), а не в собственном формате редактора.
+# Имя, под которым страница сохранила презентацию на сервере, становится именем открытого документа.
+edit('crates/engine/src/cmd/file.rs', '        cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),\n',
+     '        cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),\n'
+     '        cmd!(noundo "file.setTitle", "Rename Presentation", [], None, "{name}", has_doc, set_title),\n', 'имя после сохранения: команда')
+edit('crates/engine/src/cmd/file.rs', 'fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {\n',
+     '/// AI Презентации: страница сохранила файл под этим именем.\n'
+     'fn set_title(s: &mut Session, p: &Value) -> Result<Value> {\n'
+     '    let name = str_param(p, "name").ok_or_else(|| bad("file.setTitle", "missing `name`"))?.to_string();\n'
+     '    let st = s.doc_mut()?;\n'
+     '    if let Some(path) = st.path.as_deref() {\n'
+     '        let file = std::path::Path::new(path);\n'
+     '        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("pptx");\n'
+     '        st.path = Some(file.with_file_name(format!("{name}.{ext}")).to_string_lossy().into_owned());\n'
+     '    }\n'
+     '    st.title.clone_from(&name);\n'
+     '    Ok(json!({ "title": name }))\n'
+     '}\n\n'
+     'fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {\n', 'имя после сохранения: действие')
 edit('crates/ui-egui/src/app/files.rs', '        return (format!("{}.deckcraft", doc.title()), "deckcraft", None);', '        return (format!("{}.pptx", doc.title()), "pptx", None);', 'сохранение по умолчанию — PPTX')
 edit('crates/ui-egui/src/app/files.rs', '                        self.save_as_dialog("deckcraft");', '                        self.save_as_dialog("pptx");', '«Сохранить как» — PPTX')
 edit('crates/ui-egui/src/app/commands.rs', '"app.saveAsDialog" => self.save_as_dialog("deckcraft"),', '"app.saveAsDialog" => self.save_as_dialog("pptx"),', '«Сохранить как» из меню — PPTX')

@@ -377,6 +377,17 @@
   for (const type of ['keydown', 'keyup', 'keypress', 'paste', 'copy', 'cut']) {
     root.addEventListener(type, (e) => e.stopPropagation());
   }
+  // Окно с именем закрылось: клавиатура снова у редактора.
+  function backToEditor() {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a !== document.body && !root.contains(a)) return;
+      const c = [...document.querySelectorAll('canvas')].filter((x) => !root.contains(x)).sort((x, y) => y.clientWidth * y.clientHeight - x.clientWidth * x.clientHeight)[0];
+      if (!c) return;
+      if (c.tabIndex < 0 && !c.hasAttribute('tabindex')) c.tabIndex = 0;
+      c.focus({ preventScroll: true });
+    }, 0);
+  }
   // Щелчок по редактору возвращает ему клавиатуру: иначе Delete, Ctrl+Z и горячие клавиши попадали в поле помощника.
   document.addEventListener('pointerdown', (e) => {
     const c = e.target;
@@ -1167,7 +1178,7 @@
       field.value = value || '';
       box.hidden = false;
       setTimeout(() => { field.focus(); const dot = field.value.lastIndexOf('.'); field.setSelectionRange(0, dot > 0 ? dot : field.value.length); }, 30);
-      const done = (v) => { box.hidden = true; form.onsubmit = null; $('askCancel').onclick = null; box.onkeydown = null; resolve(v); };
+      const done = (v) => { box.hidden = true; backToEditor(); form.onsubmit = null; $('askCancel').onclick = null; box.onkeydown = null; resolve(v); };
       const form = box.querySelector('form');
       form.onsubmit = (e) => { e.preventDefault(); done(field.value.trim() || null); };
       $('askCancel').onclick = () => done(null);
@@ -1279,7 +1290,7 @@
       quietNext = false;
       saveAsNext = false;
       const bytes = detail.bytes;
-      // Путь у презентации в браузере пустой: её узнаём по имени (app.rename ставит имя файла на сервере).
+      // Путь у презентации в браузере пустой: её узнаём по имени (file.setTitle ставит имя файла на сервере).
       const path = String(detail.path || detail.name || '');
       let name = server && (path === server || stem(path) === stem(server)) && !asked ? server : null;
       let overwrite = !!name;
@@ -1296,7 +1307,7 @@
           overwrite = true;
         }
         const r = await upload(name, bytes, overwrite);
-        await PC.exec('app.rename', { name: stem(r.name), saved: true }).catch(() => {});
+        await PC.exec('file.setTitle', { name: stem(r.name) }).catch(() => {});
         server = r.name;
         Recovery.clear();
         if (!quiet) toast('Сохранено: «' + r.name + '»');
@@ -1321,7 +1332,7 @@
       const to = DOC_EXT.test(to0) ? to0 : to0 + extOf(name);
       try {
         await json(await fetch(api('action=rename'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, to }) }));
-        if (server === name) { server = to; await PC.exec('app.rename', { name: stem(to) }).catch(() => {}); }
+        if (server === name) { server = to; await PC.exec('file.setTitle', { name: stem(to) }).catch(() => {}); }
         await refresh(); render(); updateFoot();
       } catch (e) { toast('Не удалось переименовать: ' + e.message, true); }
     }
