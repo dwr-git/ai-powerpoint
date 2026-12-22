@@ -101,6 +101,23 @@ edit(B + 'design.rs', 'MenuItem::new(fs.name.clone()).show', 'MenuItem::new(crat
 edit('crates/ui-egui/src/ribbon/title_bar.rs', 'Title::unsaved(text).mark(UnsavedMark::Edited)', 'Title::new(format!("{text} — изменено"))', 'пометка «изменено»')
 edit('crates/ui-egui/src/ribbon/title_bar.rs', 'use craft::ui::shell::{Title, TitleBar, UnsavedMark};', 'use craft::ui::shell::{Title, TitleBar};', 'пометка «изменено»: импорт')
 # Ctrl+S новой презентации — в PPTX (его открывают и другие программы), а не в собственном формате редактора.
+# Текст презентации и выделения для помощника и меню «ИИ», «Скачать PDF» в списке быстрых задач.
+shutil.copyfile(ROOT / 'studio/bridge/page_text.rs', ROOT / 'crates/engine/src/cmd/page_text.rs')
+edit('crates/engine/src/cmd.rs', 'pub mod inspect;\n', 'pub mod inspect;\nmod page_text;\n', 'текст презентации для помощника: модуль')
+edit('crates/engine/src/cmd.rs', '        v.extend(inspect::specs());\n', '        v.extend(inspect::specs());\n        v.extend(page_text::specs());\n', 'текст презентации для помощника: команды')
+edit('crates/ui-egui/src/app/catalog.rs', '    UiCommand { id: "app.exportDialog", label: "Export…", params: "{}" },\n',
+     '    UiCommand { id: "app.exportDialog", label: "Export…", params: "{}" },\n    UiCommand { id: "app.exportAs", label: "Export As", params: "{format: pdf|png|pngAll|jpeg|pptx|outline|rtf|gif}" },\n', '«Скачать PDF»: команда')
+edit('crates/ui-egui/src/app/commands.rs', '            "app.exportDialog" => self.open_dialog("export", p.clone()),\n',
+     '            "app.exportDialog" => self.open_dialog("export", p.clone()),\n'
+     '            "app.exportAs" => {\n'
+     '                let format = p.get("format").and_then(Value::as_str).ok_or("missing `format`")?.to_string();\n'
+     '                if self.session.active().is_none() {\n'
+     '                    return Err("no presentation open".into());\n'
+     '                }\n'
+     '                if !self.export_as(&format, p.clone()) {\n'
+     '                    return Err("не удалось сохранить файл".into());\n'
+     '                }\n'
+     '            }\n', '«Скачать PDF»: действие')
 # Имя, под которым страница сохранила презентацию на сервере, становится именем открытого документа.
 edit('crates/engine/src/cmd/file.rs', '        cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),\n',
      '        cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),\n'
