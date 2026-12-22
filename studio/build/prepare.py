@@ -60,7 +60,7 @@ edit(U + 'i18n.rs', 'pub static LANGUAGES: [&str; 2] = ["en", "de"];', 'pub stat
 for const, old in [('DISCORD', 'https://discord.gg/artcraft'), ('WEBSITE', 'https://getartcraft.com/'), ('APPS', 'https://getartcraft.com/apps'),
                    ('APP_PAGE', 'https://getartcraft.com/apps/deckcraft'), ('GITHUB', 'https://github.com/storytold/deckcraft'),
                    ('ISSUES', 'https://github.com/storytold/deckcraft/issues')]:
-    edit('crates/engine/src/links.rs', f'pub const {const}: &str = "{old}";', f'pub const {const}: &str = "{HOME_MARK}";', f'ссылка {const}')
+    edit('crates/engine/src/links.rs', f'pub const {const}: &str = "{old}";', f'pub const {const}: &str = "{"https://studio.invalid/bug" if const == "ISSUES" else HOME_MARK}";', f'ссылка {const}')
 edit(U + 'dialogs/about.rs', '.community(AboutLink::new(tl!("Join our community on Discord"), links::DISCORD))', '.community(AboutLink::new("Все приложения", links::DISCORD))',
      '«Все приложения» в «О программе»')
 edit(U + 'dialogs/about.rs', '.links([AboutLink::new("getartcraft.com/apps/deckcraft", links::APP_PAGE), AboutLink::new(tl!("Source on GitHub"), links::GITHUB)])',
